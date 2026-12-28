@@ -295,6 +295,9 @@ def test_whole_day_rules(s):
     assert (loose["total_avisos"], strict["total_avisos"]) == (19, 3)
     assert {d["dia"][-2:]: d["avisos"] for d in strict["por_dia"] if d["avisos"]} == {"08": 2, "10": 1}
     assert strict["peor"]["hora"] == "16:17:50" and strict["antes_del_peor_s"] == 50 * 60 + 50
+    # El 10 suena dos veces temprano: el aviso que se muestra es el de la caída más fuerte.
+    assert (loose["primer_aviso"], loose["aviso"], loose["cruce"]) == ("06:35:40", "15:26:50", "15:25:50")
+    assert (loose["avisos_previos"], loose["antes_del_peor_s"]) == (2, 51 * 60)
     sunday = metrics.simulate(s, Window("2026-02-08", "06:30", "24:00"), 25, 30)
     assert [a["aviso"] for a in sunday["avisos"]] == [a["aviso"] for a in metrics.simulate(
         s, Window("2026-02-08", "18:00", "19:00"), 25, 30)["avisos"]]

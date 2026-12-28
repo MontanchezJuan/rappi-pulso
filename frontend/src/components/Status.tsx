@@ -11,7 +11,7 @@ export function Status({ s, curve, cursor, threshold }: { s: Summary; curve: Cur
   let state = "plain", big = "", note = "", pill = "", text: ReactNode = null;
   const judge = (change: number) => {
     state = change <= -threshold ? "drop" : "ok";
-    pill = change <= -threshold ? `Supera tu límite de ${limit(threshold)}` : `No llega a tu límite de ${limit(threshold)}`;
+    pill = change <= -threshold ? `Supera tu límite de ${limit(threshold)}` : `Dentro de tu límite de ${limit(threshold)}`;
   };
 
   if (cursor !== null) {

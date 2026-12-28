@@ -78,6 +78,9 @@ export function SignalChart({ curve, alert, threshold, moment, zoom, cursor }: {
     const place = at === null ? 0.5 : (at - times[0]) / (times.at(-1)! - times[0]);
     const gaps = cursor === null ? holes(curve, times) : [];
     const fired = (alert?.avisos ?? []).map((a) => instant(curve.dias[0], seconds(a.aviso))).filter((t) => t <= now);
+    // Solo lleva nombre el aviso de la caída más fuerte o, mientras se reproduce, el último que sonó.
+    const main = alert?.aviso ? instant(curve.dias[0], seconds(alert.aviso)) : NaN;
+    const named = fired.includes(main) ? main : fired.at(-1);
     const value = at === null ? null : curve.observado[times.indexOf(at)] ?? null;
     chart.current!.setOption({ series: [
       line("referencia", curve.referencia, { color: GREY, width: 1.6, type: [6, 5] }, {
@@ -90,7 +93,7 @@ export function SignalChart({ curve, alert, threshold, moment, zoom, cursor }: {
       line("deficit", deficit, { color: CORAL, width: 3 }, {
         markLine: { silent: true, symbol: "none", lineStyle: { color: CORAL, type: "solid", width: 1.5 },
           label: { position: "end", color: CORAL, fontWeight: 700, formatter: (p: { value: number }) => `Aviso ${clock(p.value)}` },
-          data: fired.map((t, i) => ({ xAxis: t, label: { show: i === 0 }, lineStyle: { opacity: i ? 0.4 : 1 } })) } }),
+          data: fired.map((t) => ({ xAxis: t, label: { show: t === named }, lineStyle: { opacity: t === named ? 1 : 0.4 } })) } }),
       // Con días lado a lado, el nombre de cada día va centrado bajo su tramo.
       { id: "dias", type: "scatter", silent: true, clip: false, symbolSize: 0.1, label: { show: true, position: "bottom", distance: 6, color: "#5b6475", formatter: (p: { value: number[] }) => shortDay(dayOf(p.value[0])) },
         data: sliced(curve) ? curve.dias.map((_, k) => [times[Math.floor((k + 0.5) * curve.por_dia)], 0]) : [] },

@@ -189,14 +189,14 @@ def compare_days(s: Series, day_a: str, day_b: str, start: str, end: str) -> dic
 # --- ¿Cuándo habría avisado? ---------------------------------------------------------------
 
 def alerts(s: Series, row: int, cols: slice, threshold: float, seconds: int,
-           reference: np.ndarray | None = None) -> list[tuple[int, int]]:
-    """Pares (primer cruce, aviso). Un hueco o una lectura sin referencia corta el tramo."""
+           reference: np.ndarray | None = None) -> list[tuple[int, int, int]]:
+    """Tramos que suenan: (cruce, aviso, última lectura). Un hueco o una lectura sin referencia corta el tramo."""
     observed = s.observed[row, cols]
     reference = s.reference[row, cols] if reference is None else reference
     # Umbral inclusivo; se multiplica para evitar errores de redondeo al dividir. NaN da False.
     below = 100 * observed <= (100 - threshold) * reference
     steps = seconds // STEP  # 60 s = 6 pasos = 7 lecturas seguidas
-    return [(cols.start + a, cols.start + a + steps) for a, b in _runs(below) if b - a > steps]
+    return [(cols.start + a, cols.start + a + steps, cols.start + b - 1) for a, b in _runs(below) if b - a > steps]
 
 
 def comparable_days(s: Series, cols: slice) -> list[int]:
@@ -228,6 +228,7 @@ def simulate(s: Series, w: Window, threshold: float = 20, seconds: int = 60) -> 
     days = comparable_days(s, cols)
     base = {"ventana": w.public(), "umbral_pct": threshold, "duracion_s": seconds,
             "suficiente": row in days, "avisos": [], "primer_cruce": None, "primer_aviso": None,
+            "cruce": None, "aviso": None, "avisos_previos": 0,
             "peor": extreme(s, w, "minimo", "variacion"), "antes_del_peor_s": None,
             "por_dia": [{"dia": str(s.days[d]), "avisos": len(alerts(s, d, cols, threshold, seconds)),
                          "avisos_semana_anterior": alerts_last_week(s, d, cols, threshold, seconds)}
@@ -237,12 +238,15 @@ def simulate(s: Series, w: Window, threshold: float = 20, seconds: int = 60) -> 
     if row not in days:
         return base | {"motivo": "En esa franja faltan lecturas o días previos para comparar."}
     found = alerts(s, row, cols, threshold, seconds)
-    base["avisos"] = [{"cruce": clock(a), "aviso": clock(b)} for a, b in found]
+    base["avisos"] = [{"cruce": clock(a), "aviso": clock(b)} for a, b, _ in found]
     if found:
-        cross, fire = found[0]
         worst = to_slot(base["peor"]["hora"]) + int(base["peor"]["hora"][6:]) // STEP
-        base |= {"primer_cruce": clock(cross), "primer_aviso": clock(fire),
-                 "antes_del_peor_s": (worst - fire) * STEP}
+        # Se muestra el aviso de la caída más fuerte; antes pudo haber otros sin relación con ella.
+        k = next((i for i, (a, _, b) in enumerate(found) if a <= worst <= b), None)
+        cross, fire, _ = found[k or 0]
+        base |= {"primer_cruce": clock(found[0][0]), "primer_aviso": clock(found[0][1]),
+                 "cruce": clock(cross), "aviso": clock(fire), "avisos_previos": k or 0,
+                 "antes_del_peor_s": None if k is None else (worst - fire) * STEP}
     return base
 
 

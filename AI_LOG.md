@@ -32,4 +32,8 @@ De la plantilla se reutilizaron la estructura, la conexión con Gemini y los scr
 
 **El modo local confundía fechas.** ChatGPT revisó el repositorio publicado y encontró dos fallos: «el domingo 8» se respondía con el día 10, y «el 20 %» se leía como el día 20. Se corrigieron y ahora son pruebas automáticas.
 
-**El umbral no era el problema.** ChatGPT propuso subir el umbral de 20 % a 25 % para evitar tres avisos entre las 15:00 y las 17:00. Los tres eran del domingo 8. Frente al domingo anterior no suena ninguno, así que el problema es con qué día se compara, no solo el umbral.
+**La versión publicada tenía cuatro fallos más.** ChatGPT la probó como usuario. Al pedir una alerta del 5 %, el modo local simulaba 20 % sin decirlo. La tabla mostraba horas completas en franjas de media hora. La gráfica unía con una línea tardes separadas por 22 horas. Y un hueco se veía en rojo, como si fuera una caída. Los cuatro están corregidos. También vio que Gemini a veces no respondía a tiempo; en mis pruebas no se repitió, pero ahora se consulta un segundo modelo a los 3 segundos.
+
+**El umbral y el día de comparación importan.** ChatGPT propuso subir el umbral de 20 % a 25 % para evitar tres avisos entre las 15:00 y las 17:00. Claude respondió que el problema era la comparación: los tres eran del domingo 8 y desaparecen frente al domingo anterior. Al medir los siete días completos, las dos ideas ayudan. Con 20 % durante 1 minuto hay 19 avisos; con 25 % durante 30 segundos hay 3, todos dentro de las dos caídas. Falta probarlo con otras semanas.
+
+**El simulador mostraba el aviso equivocado.** En el día completo, el 10 suena dos veces temprano, antes de la caída. Claude mostraba el primero, de las 06:35, como si hubiera avisado casi diez horas antes. Ahora se muestra el aviso de la caída más fuerte y cuántas veces sonó antes.

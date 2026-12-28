@@ -10,7 +10,9 @@ export function AlertLab({ alert, thresholds, threshold, duration, view, now, on
 }) {
   const gap = alert?.antes_del_peor_s ?? null;
   const weekly = (alert?.por_dia ?? []).filter((d) => d.avisos > 0 && d.avisos_semana_anterior !== null);
-  const after = (hour: string | undefined) => now !== null && hour !== undefined && seconds(hour) > now;
+  // Durante la reproducción solo se muestra lo que se sabría en ese momento.
+  const rung = (alert?.avisos ?? []).filter((a) => now !== null && seconds(a.aviso) <= now).at(-1);
+  const early = now !== null && [alert?.peor?.hora, alert?.aviso].some((h) => h && seconds(h) > now);
   return (
     <section className="lab" aria-label="Simulador de alertas">
       <div className="rule">
@@ -24,13 +26,14 @@ export function AlertLab({ alert, thresholds, threshold, duration, view, now, on
       <div className="verdict" aria-live="polite">
         <h2>¿Cuándo habría avisado?</h2>
         {!alert ? <p className="muted">Calculando…</p> : !alert.suficiente ? <><p className="when none">Sin evidencia</p><p>{alert.motivo}</p></>
-          : !alert.primer_aviso ? <><p className="when none">Sin aviso</p><p>Con esta regla, {view.dia && shortDay(view.dia)} habría pasado sin alerta en esta franja.</p></>
-          : after(alert.primer_aviso) ? <><p className="when none">Aún no</p><p>Necesita {span(duration)} seguidos bajo el límite.</p></>
-          : <><p className="when">{alert.primer_aviso}</p>
-            {after(alert.peor?.hora) ? <p>Ya sonó. En este punto nadie sabe qué tan bajo llegará.</p> : <p>
+          : !alert.aviso ? <><p className="when none">Sin aviso</p><p>Con esta regla, {view.dia && shortDay(view.dia)} habría pasado sin alerta en esta franja.</p></>
+          : early && !rung ? <><p className="when none">Aún no</p><p>Necesita {span(duration)} seguidos bajo el límite.</p></>
+          : <><p className="when">{early ? rung!.aviso : alert.aviso}</p>
+            {early ? <p>Ya sonó. En este punto nadie sabe qué tan bajo llegará.</p> : <p>
               {gap !== null && gap > 0 && <><b>{span(gap)} antes</b> del peor momento.</>}
               {gap !== null && gap < 0 && <>El peor momento ya había pasado, a las {alert.peor!.hora}.</>}
-              {gap === 0 && <>Justo en el peor momento.</>} Cruzó el límite a las {alert.primer_cruce}.</p>}
+              {gap === 0 && <>Justo en el peor momento.</>} Cruzó el límite a las {alert.cruce}.
+              {alert.avisos_previos > 0 && <> Antes ya había sonado {alert.avisos_previos} {alert.avisos_previos === 1 ? "vez" : "veces"}.</>}</p>}
           </>}
       </div>
       {alert && alert.por_dia.length > 0 && <div className="cost">

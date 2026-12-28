@@ -21,7 +21,7 @@ export interface Summary {
 export interface WindowData { resumen: Summary; serie: Curve; horas: Hour[] }
 export interface Alert {
   suficiente: boolean; motivo?: string; umbral_pct: number; duracion_s: number;
-  avisos: { cruce: string; aviso: string }[]; primer_cruce: string | null; primer_aviso: string | null;
+  avisos: { cruce: string; aviso: string }[]; cruce: string | null; aviso: string | null; avisos_previos: number;
   peor: Point | null; antes_del_peor_s: number | null; total_avisos: number; dias_comparables: number;
   por_dia: { dia: string; avisos: number; avisos_semana_anterior: number | null }[];
 }
