@@ -85,8 +85,8 @@ def interpret(question: str) -> tuple[str, dict] | None:
     if has(r"alert|alarm|avis|umbral|sonad|me entero"):
         if has(r"a la mitad|la mitad"):
             args["umbral"] = 50
-        if match := re.search(r"(\d{2})\s*(?:%|por ciento)", text):
-            args["umbral"] = int(match[1])
+        if match := re.search(r"(\d+(?:[.,]\d+)?)\s*(?:%|por ciento)", text):
+            args["umbral"] = float(match[1].replace(",", "."))  # fuera de rango, el simulador lo rechaza
         spoken = re.sub(r"\b(un|" + "|".join(WORDS) + r")\s+(?=min|seg)", lambda x: f"{WORDS.get(x[1], 1)} ", text)
         if match := re.search(r"(\d+)\s*(min|seg)", spoken):
             args["duracion_s"] = int(match[1]) * (60 if match[2] == "min" else 1)

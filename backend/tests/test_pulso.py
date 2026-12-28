@@ -1,5 +1,6 @@
 """Cifras calculadas aparte (ChatGPT y a mano) y casos límite. Aquí se comparan; la app nunca las usa."""
 
+import time
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
@@ -132,7 +133,7 @@ def test_key_survives_a_careless_paste(monkeypatch, pasted):
 
 def test_question_overrides_filter(s):
     r = tools.execute("extremo", {"tipo": "minimo", "dia": "2026-02-09"}, s, CASE)
-    assert (r["accion"]["dia"], r["accion"]["desde"], r["accion"]["hasta"]) == ("2026-02-09", "00:00", "24:00")
+    assert (r["accion"]["dia"], r["accion"]["desde"], r["accion"]["hasta"]) == ("2026-02-09", "06:30", "24:00")
     same = tools.execute("extremo", {"tipo": "minimo"}, s, CASE)
     assert same["accion"]["momento"]["hora"] == "16:17:50"
 
@@ -229,3 +230,59 @@ def test_second_drop_on_sunday(s):
     # También resalta frente al domingo anterior, así que no es solo el efecto del día.
     sunday = {d["dia"]: d for d in metrics.simulate(s, w, 20, 60)["por_dia"]}["2026-02-08"]
     assert sunday["avisos_semana_anterior"] >= 1
+
+
+def test_out_of_range_threshold_is_not_replaced(s):
+    """Lo encontró ChatGPT: «una alerta del 5 %» ejecutaba en silencio una del 20 %."""
+    r = chat.local("¿Cuándo sonaría una alerta del 5 %?", s, CASE)
+    assert "entre 10 % y 80 %" in r["respuesta"] and r["accion"] is None
+    assert "entre 10 % y 80 %" in chat.local("Avísame si cae 100 %", s, CASE)["respuesta"]
+    r = chat.local("¿Y una alerta del 12,5 %?", s, CASE)
+    assert r["accion"]["umbral"] == 12.5 and "12,5 %" in r["respuesta"]
+
+
+@pytest.mark.parametrize("window", [
+    {"dia": "2026-02-10", "desde": "15:30", "hasta": "16:00"}, {"dia": "2026-02-10", "desde": "14:30", "hasta": "17:15"},
+    {"desde": "15:00", "hasta": "17:00"}, {"dia": "2026-02-08", "desde": "00:00", "hasta": "24:00"}])
+def test_table_matches_the_header(client, window):
+    """Lo encontró ChatGPT: con media hora elegida, la tabla mostraba la hora completa."""
+    body = client.get("/api/ventana", params=window).json()
+    cover, rows = body["resumen"]["cobertura"], body["horas"]
+    assert sum(r["lecturas"] for r in rows) == cover["lecturas"]
+    if len(rows) == 1:
+        assert (rows[0]["desde"], rows[0]["hasta"], rows[0]["esperadas"]) == ("15:30", "16:00", 180)
+        assert rows[0]["variacion_pct"] == body["resumen"]["comparacion"]["variacion_pct"]
+
+
+def test_whole_day_starts_with_the_monitor(s):
+    """Ningún día tiene lecturas de madrugada: pedir un día completo no debe responder «faltan datos»."""
+    for day in range(2, 11):
+        r = tools.execute("resumen", {"dia": f"2026-02-{day:02d}"}, s, Window("2026-02-01"))
+        assert r["accion"]["desde"] == "06:30" and r["datos"]["cobertura"]["suficiente"], day
+
+
+def test_gap_answer_leads_with_the_missing_data(s):
+    text = tools.execute("resumen", {}, s, GAP)["texto"]
+    assert text.index("3 de 360") < text.index("3.809.549") and "no significa" in text
+
+
+def timed_gemini(*delays):
+    """Un Gemini en el que cada modelo tarda lo indicado."""
+    def generate(model, **_):
+        time.sleep(delays[KEY.gemini_models.index(model)])
+        return SimpleNamespace(function_calls=[SimpleNamespace(name="extremo", args={"tipo": "minimo"})])
+    return lambda _: SimpleNamespace(models=SimpleNamespace(generate_content=generate))
+
+
+def test_second_model_covers_a_slow_first(s, monkeypatch):
+    monkeypatch.setattr(chat, "HEDGE_S", 0.05)
+    r = chat.answer("¿Y el mínimo?", [], s, CASE, KEY, timed_gemini(0.8, 0))
+    assert (r["modo"], r["modelo"]) == ("gemini", KEY.gemini_models[1])
+
+
+def test_gives_up_on_time(s, monkeypatch):
+    monkeypatch.setattr(chat, "HEDGE_S", 0.02)
+    monkeypatch.setattr(chat, "PATIENCE_S", 0.1)
+    start = time.monotonic()
+    r = chat.answer("¿Cuál fue el mínimo?", [], s, CASE, KEY, timed_gemini(0.8, 0.8))
+    assert r["modo"] == "local" and r["aviso"] and time.monotonic() - start < 0.5

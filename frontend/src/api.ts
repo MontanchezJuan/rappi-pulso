@@ -1,7 +1,7 @@
 export interface Win { dia: string | null; desde: string; hasta: string }
 export interface Point { dia: string; hora: string; valor: number; referencia: number | null; variacion_pct: number | null; dias_previos: number }
 export interface Hour {
-  dia: string; hora: number; lecturas: number; esperadas: number; cobertura_pct: number; en_muestra: boolean;
+  dia: string; hora: number; desde: string; hasta: string; lecturas: number; esperadas: number; cobertura_pct: number; en_muestra: boolean;
   media: number | null; minimo: number | null; variacion_pct: number | null; motivo: string | null;
 }
 export interface Meta {
@@ -13,12 +13,12 @@ export interface Curve {
   observado: (number | null)[]; referencia: (number | null)[];
 }
 export interface Summary {
-  ventana: Win; media: number | null; minimo: Point | null; maximo: Point | null; ceros: number;
+  ventana: Win; media: number | null; minimo: Point | null; maximo: Point | null; peor: Point | null; ceros: number;
   cobertura: { lecturas: number; esperadas: number; cobertura_pct: number; suficiente: boolean; huecos_total: number;
     huecos: { dia: string; desde: string; hasta: string; faltan: number; minutos: number }[] };
   comparacion: { pares: number; media_observada: number | null; media_referencia: number | null; variacion_pct: number | null; motivo: string | null };
 }
-export interface WindowData { resumen: Summary; serie: Curve }
+export interface WindowData { resumen: Summary; serie: Curve; horas: Hour[] }
 export interface Alert {
   suficiente: boolean; motivo?: string; umbral_pct: number; duracion_s: number;
   avisos: { cruce: string; aviso: string }[]; primer_cruce: string | null; primer_aviso: string | null;

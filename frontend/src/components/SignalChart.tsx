@@ -50,6 +50,7 @@ export function SignalChart({ curve, alert, threshold, moment, cursor }: {
         formatter: (items: { dataIndex: number; seriesId: string; value: [number, number | null] }[]) => {
           if (!items.length) return "";
           const at = items[0].value[0], i = times.indexOf(at);
+          if (i < 0) return "";  // horas excluidas por el filtro
           const seen = curve.observado[i], ref = curve.referencia[i];
           const change = seen !== null && ref ? 100 * (seen / ref - 1) : null;
           return `<b>${shortDay(dayOf(at))}, ${clock(at)}</b><br>Señal: <b>${number(seen)}</b><br>Lo habitual: ${ref ? number(ref) : "sin referencia"}<br>Variación: <b>${percent(change)}</b>`;
@@ -62,7 +63,7 @@ export function SignalChart({ curve, alert, threshold, moment, cursor }: {
     const times = timesOf(curve), last = cursor ?? times.length - 1, now = times[last];
     const line = (id: string, values: (number | null)[], style: object, extra: object = {}) => ({
       id, type: "line", showSymbol: false, connectNulls: false, sampling: "minmax", silent: true,
-      data: values.map((v, i) => [times[i], v]), lineStyle: style, ...extra });
+      data: points(curve, times, values), lineStyle: style, ...extra });
     const seen = curve.observado.map((v, i) => (i <= last ? v : null));
     const limit = threshold === null ? [] : curve.referencia.map((r) => (r === null ? null : r * (1 - threshold / 100)));
     // Coral solo donde la señal está bajo el límite (o bajo la referencia si no hay regla).
@@ -105,6 +106,18 @@ export function timesOf(curve: Curve): number[] {
     cache.set(curve, times);
   }
   return times;
+}
+
+/** Con varios días y una franja, corta la línea entre un día y el siguiente: esas horas no se están mirando.
+ *  Son muchos puntos vacíos, y no uno, para que el muestreo de la gráfica no se salte el corte. */
+function points(curve: Curve, times: number[], values: (number | null)[]): [number, number | null][] {
+  const size = curve.por_dia;
+  if (curve.dias.length < 2 || size * curve.paso_s >= 86400) return values.map((v, i) => [times[i], v]);
+  return values.flatMap((v, i): [number, number | null][] => {
+    if (!i || i % size) return [[times[i], v]];
+    const from = times[i - 1], step = (times[i] - from) / 121;
+    return [...Array.from({ length: 120 }, (_, k): [number, null] => [from + (k + 1) * step, null]), [times[i], v]];
+  });
 }
 
 /** Tramos de más de un minuto sin lecturas, dentro de lo que se muestra. */

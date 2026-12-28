@@ -5,7 +5,9 @@ Gemini no escribe el texto final. En una prueba usó una cifra correcta con el s
 """
 
 import logging
+import time
 from collections.abc import Callable
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from google import genai
 from google.genai import errors, types
@@ -17,6 +19,8 @@ from .series import Series
 
 log = logging.getLogger(__name__)
 MAX_CALLS = 3
+HEDGE_S = 3.0  # si el primer modelo no ha respondido, se consulta también al segundo
+PATIENCE_S = 9.0  # después de esto responde el modo local
 
 
 class GeminiUnavailable(Exception):
@@ -41,6 +45,13 @@ def make_client(settings: Settings) -> genai.Client:
         timeout=int(settings.gemini_timeout_s * 1000), retry_options=types.HttpRetryOptions(attempts=1)))
 
 
+def _ask(client: genai.Client, model: str, contents: list, config: types.GenerateContentConfig) -> list:
+    response = client.models.generate_content(model=model, contents=contents, config=config)
+    if not response.function_calls:
+        raise RuntimeError("no eligió ninguna consulta")
+    return response.function_calls[:MAX_CALLS]
+
+
 def _gemini(question: str, history: list[dict], s: Series, active: Window, settings: Settings,
             client_factory: Callable) -> tuple[list[dict], str]:
     config = types.GenerateContentConfig(
@@ -52,21 +63,32 @@ def _gemini(question: str, history: list[dict], s: Series, active: Window, setti
     contents = [types.Content(role="model" if h["role"] == "assistant" else "user",
                               parts=[types.Part.from_text(text=h["text"])]) for h in history]
     contents.append(types.Content(role="user", parts=[types.Part.from_text(text=question)]))
-    reason = "Gemini no respondió."
-    client = client_factory(settings)
-    for model in settings.gemini_models:
-        try:
-            response = client.models.generate_content(model=model, contents=contents, config=config)
-            if not response.function_calls:
-                raise RuntimeError("no eligió ninguna consulta")
-            return [_run(c.name, dict(c.args or {}), s, active) for c in response.function_calls[:MAX_CALLS]], model
-        except errors.APIError as error:
-            log.warning("Gemini %s respondió %s %s", model, error.code, error.status)  # sin detalles de la petición
-            reason = ("Se agotó el cupo de Gemini por ahora." if error.code == 429
-                      else f"Gemini no respondió ({error.code} {error.status}).")
-        except Exception as error:
-            log.warning("Fallo con Gemini %s: %s", model, type(error).__name__)
-            reason = "Gemini tardó demasiado o no hubo conexión."
+    client, queue = client_factory(settings), list(settings.gemini_models)
+    waiting, reason = {}, "Gemini tardó demasiado."
+    limit = time.monotonic() + PATIENCE_S
+    pool = ThreadPoolExecutor(len(queue))
+    try:
+        while queue or waiting:
+            if queue:
+                model = queue.pop(0)
+                waiting[pool.submit(_ask, client, model, contents, config)] = model
+            left = max(0.0, limit - time.monotonic())
+            done, _ = wait(waiting, min(HEDGE_S, left) if queue else left, FIRST_COMPLETED)
+            if not done and (not queue or not left):
+                break
+            for future in done:
+                model = waiting.pop(future)
+                try:
+                    return [_run(c.name, dict(c.args or {}), s, active) for c in future.result()], model
+                except errors.APIError as error:
+                    log.warning("Gemini %s respondió %s %s", model, error.code, error.status)  # sin detalles de la petición
+                    reason = ("Se agotó el cupo de Gemini por ahora." if error.code == 429
+                              else f"Gemini no respondió ({error.code} {error.status}).")
+                except Exception as error:
+                    log.warning("Fallo con Gemini %s: %s", model, type(error).__name__)
+                    reason = "Gemini tardó demasiado o no hubo conexión."
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
     raise GeminiUnavailable(reason)
 
 

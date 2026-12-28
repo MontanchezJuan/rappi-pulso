@@ -75,7 +75,9 @@ def create_app(settings: Settings | None = None, client_factory=chat.make_client
     @app.get("/api/ventana")
     def window(q: Annotated[WindowBody, Query()]):
         w = q.build()
-        return {"resumen": metrics.summary(series, w), "serie": metrics.curve(series, w)}
+        full = (w.day, w.start, w.end) == (None, "00:00", "24:00")
+        return {"resumen": metrics.summary(series, w), "serie": metrics.curve(series, w),
+                "horas": hourly if full else metrics.hours(series, w)}
 
     @app.get("/api/alerta")
     def alert(q: Annotated[WindowBody, Query()], umbral: float = 20, duracion_s: int = 60):

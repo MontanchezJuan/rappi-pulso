@@ -61,7 +61,7 @@ export function App() {
   }, []);
   const onAction = useCallback((a: Action) => {
     go(a, a.momento);
-    if (a.umbral) setThreshold(Math.round(a.umbral));
+    if (a.umbral) setThreshold(a.umbral);
     if (a.duracion_s) setDuration(a.duracion_s);
     if ((top.current?.getBoundingClientRect().top ?? 0) < 0 || window.innerWidth < 1000) top.current?.scrollIntoView({ behavior: "smooth" });
   }, [go]);
@@ -140,7 +140,7 @@ export function App() {
           onThreshold={setThreshold} onDuration={setDuration} onDay={(d) => go({ ...view, dia: d })} />
           : <section className="block"><h2>¿Cuándo habría avisado?</h2><p className="muted">Elige un día para probar una regla de alerta.</p></section>}
         <DayMap meta={meta} view={view} onPick={(w) => go(w)} />
-        <HourTable hours={meta.horas} view={view} onPick={(w) => { go(w); top.current?.scrollIntoView({ behavior: "smooth" }); }} />
+        <HourTable hours={data?.horas ?? []} onPick={(w) => { go(w); top.current?.scrollIntoView({ behavior: "smooth" }); }} />
       </main>
       <footer>
         <p>Fuente: {meta.datos.archivos} CSV del reto. {number(meta.datos.lecturas)} lecturas, {number(meta.datos.repetidas)} repetidas, {number(meta.datos.unicas)} instantes únicos.

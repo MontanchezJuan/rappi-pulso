@@ -8,6 +8,7 @@ import numpy as np
 from .series import MIN_HISTORY, SLOTS, STEP, Series
 
 MIN_COVERAGE = 90.0  # decisión de diseño: con menos lecturas no se diagnostica toda la franja
+DAY_START = "06:30"  # el monitor arranca hacia las 06:11 todos los días; antes no hay lecturas
 WEEKDAYS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 
 
@@ -144,22 +145,26 @@ def summary(s: Series, w: Window) -> dict:
     return {"ventana": w.public(), "cobertura": coverage(s, w),
             "media": None if empty else rounded(np.nanmean(data)),
             "minimo": extreme(s, w), "maximo": extreme(s, w, "maximo"),
+            "peor": extreme(s, w, "minimo", "variacion"),
             "ceros": int((data == 0).sum()), "comparacion": compare_to_reference(s, w)}
 
 
-def hours(s: Series, day: str | None = None) -> list[dict]:
-    """Una fila por hora: alimenta el mapa de días y la tabla."""
+def hours(s: Series, view: Window | None = None) -> list[dict]:
+    """Una fila por hora, recortada a la vista: alimenta el mapa de días y la tabla."""
+    view = view or Window()
+    _, span = view.resolve(s)
     result = []
-    for d in ([day] if day else [str(x) for x in s.days]):
-        for h in range(24):
-            w = Window(d, f"{h:02d}:00", f"{h + 1:02d}:00")
+    for d in ([view.day] if view.day else [str(x) for x in s.days]):
+        for h in range(span.start // 360, -(-span.stop // 360)):
+            start, end = max(span.start, h * 360), min(span.stop, (h + 1) * 360)
+            w = Window(d, clock(start)[:5], clock(end)[:5])
             rows, cols = w.resolve(s)
             data = s.observed[rows, cols]
             count = int((~np.isnan(data)).sum())
             comparison = compare_to_reference(s, w)
             inside = bool(_inside_sample(s, rows, cols).any())
             result.append({
-                "dia": d, "hora": h, "lecturas": count, "esperadas": data.size,
+                "dia": d, "hora": h, "desde": w.start, "hasta": w.end, "lecturas": count, "esperadas": data.size,
                 "cobertura_pct": round(100 * count / data.size, 1), "en_muestra": inside,
                 "media": rounded(np.nanmean(data), 0) if count else None,
                 "minimo": rounded(np.nanmin(data)) if count else None,

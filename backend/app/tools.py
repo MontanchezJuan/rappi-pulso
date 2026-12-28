@@ -21,6 +21,10 @@ def num(value: float | None, digits: int = 0) -> str:
     return ("−" if value < 0 else "") + text
 
 
+def limit(value: float) -> str:
+    return f"{num(value, 0 if float(value).is_integer() else 1)} %"
+
+
 def pct(value: float | None) -> str:
     return "sin dato" if value is None else f"{num(value, 2)} %"
 
@@ -65,14 +69,17 @@ def resumen(s: Series, w: Window) -> dict:
     if not cover["lecturas"]:
         return _reply(f"No hay lecturas {where(w)}. Eso no significa que las tiendas estuvieran cerradas.",
                       data, focus(w))
-    text = f"{where(w).capitalize()}: la señal promedió {num(data['media'])}"
     low = data["minimo"]
+    if not cover["suficiente"]:
+        return _reply(f"{where(w).capitalize()} solo hay {num(cover['lecturas'])} de {num(cover['esperadas'])} lecturas "
+                      f"({pct(cover['cobertura_pct'])}). Faltan datos para decir qué pasó, y un hueco no significa que "
+                      f"las tiendas cerraran. Las lecturas que sí llegaron promedian {num(data['media'])}.",
+                      data, focus(w))
+    text = f"{where(w).capitalize()}: la señal promedió {num(data['media'])}"
     if comparison["variacion_pct"] is not None:
         side = "por debajo" if comparison["variacion_pct"] < 0 else "por encima"
         text += (f", {pct(abs(comparison['variacion_pct']))} {side} de su referencia "
                  f"({num(comparison['media_referencia'])}).")
-    elif not cover["suficiente"]:
-        text += f". {_partial(cover)} No alcanza para diagnosticar toda la franja."
     else:
         text += f". No hay referencia: {comparison['motivo']}."
     text += f" El mínimo fue {num(low['valor'])}, {when(w, low)}."
@@ -132,10 +139,10 @@ def cobertura(s: Series, w: Window) -> dict:
 
 def simular_alerta(s: Series, w: Window, umbral: float = 20, duracion_s: int = 60) -> dict:
     if w.day and (w.start, w.end) == ("00:00", "24:00"):
-        w = Window(w.day, "06:30", "24:00")  # la madrugada no tiene lecturas ningún día
+        w = Window(w.day, m.DAY_START, "24:00")
     data = m.simulate(s, w, float(umbral), int(duracion_s))
     action = focus(w, umbral=float(umbral), duracion_s=int(duracion_s))
-    rule = f"Con una caída de al menos {num(umbral)} % durante {span(int(duracion_s))}"
+    rule = f"Con una caída de al menos {limit(umbral)} durante {span(int(duracion_s))}"
     if not data["suficiente"]:
         return _reply(f"No se puede simular {where(w)}. {data['motivo']}", data, action)
     if not data["primer_aviso"]:
@@ -153,7 +160,7 @@ def simular_alerta(s: Series, w: Window, umbral: float = 20, duracion_s: int = 6
 
 def peores_horas(s: Series, w: Window) -> dict:
     a, b = m.to_slot(w.start), m.to_slot(w.end)
-    rows = [h for h in m.hours(s, w.day) if h["variacion_pct"] is not None
+    rows = [h for h in m.hours(s, Window(w.day)) if h["variacion_pct"] is not None
             and a <= h["hora"] * 360 and (h["hora"] + 1) * 360 <= b]
     rows = sorted(rows, key=lambda h: h["variacion_pct"])[:3]
     data = {"ventana": w.public(), "horas": rows}
@@ -225,14 +232,14 @@ def declarations() -> list[dict]:
 
 
 def execute(name: str, args: dict, s: Series, active: Window) -> dict:
-    """Lo dicho en la pregunta manda sobre el filtro. Otro día sin franja significa el día completo."""
+    """Lo dicho en la pregunta manda sobre el filtro. Otro día sin franja significa todo su horario de monitoreo."""
     if name not in TOOLS:
         raise QueryError("Esa consulta no existe.")
     args = {k: v for k, v in args.items() if v not in (None, "")}
     day = args.pop("dia", active.day)
     day = None if day == ALL_DAYS else day
     changed = day != active.day
-    window = Window(day, args.pop("desde", "00:00" if changed else active.start),
+    window = Window(day, args.pop("desde", (m.DAY_START if day else "00:00") if changed else active.start),
                     args.pop("hasta", "24:00" if changed else active.end))
     try:
         return TOOLS[name][0](s, window, **args)
