@@ -41,7 +41,7 @@ dt { color: var(--muted); font-size: 13px; } dd { font-size: 19px; font-weight: 
 .key i.line { height: 0; width: 20px; border-radius: 0; border-top: 2.5px solid var(--ink); }
 .key i.dash { border-top: 2px dashed #8a93a3; } .key i.hot { border-top-color: var(--coral); }
 
-.chat { grid-column: 2; grid-row: 1 / span 4; position: sticky; top: 12px; height: calc(100vh - 24px); max-height: 860px; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.chat { grid-column: 2; grid-row: 1 / span 4; position: sticky; top: 12px; height: calc(100vh - 84px); max-height: 860px; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
 .chat header { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .mode { font-size: 13px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); } .mode.gemini { background: #e9f1fd; border-color: #c4d8f6; color: #1b4a92; }
 .mode.local { background: #f1f2f5; color: var(--muted); }
