@@ -1,0 +1,27 @@
+# Un solo servicio: FastAPI entrega la API y el frontend compilado.
+services:
+  - type: web
+    name: el-investigador
+    runtime: python
+    plan: free
+    autoDeployTrigger: "off" # se despliega solo cuando tú lo pides
+    buildCommand: >-
+      pip install -r backend/requirements.txt &&
+      node --version &&
+      npm --prefix frontend ci --include=dev &&
+      npm --prefix frontend run build
+    startCommand: >-
+      cd backend && python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT
+      --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.4
+      - key: GEMINI_API_KEY
+        sync: false # Render la pide al crear el servicio; no queda en el repositorio
+      - key: GEMINI_MODELS
+        value: gemini-3.5-flash-lite,gemini-3.8-flash
+      - key: DATA_DIR
+        value: data/sample
+      - key: ALLOW_UPLOADS
+        value: "false"

@@ -1,0 +1,30 @@
+# Secretos
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Datos reales del caso: nunca se suben por accidente
+data/caso/
+
+# Dependencias y resultados de compilación
+.venv/
+node_modules/
+frontend/dist/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+
+# Archivos que crea una extension de VS Code
+.github/modernize/
+
+# Datos originales del reto
+data/raw/
