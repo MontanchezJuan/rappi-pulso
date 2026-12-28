@@ -1,20 +1,21 @@
 import { LineChart, ScatterChart } from "echarts/charts";
 import { DataZoomComponent, GridComponent, MarkAreaComponent, MarkLineComponent, MarkPointComponent, TooltipComponent } from "echarts/components";
 import * as echarts from "echarts/core";
+import { AxisBreak } from "echarts/features";
 import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useRef } from "react";
 import type { Action, Alert, Curve } from "../api";
 import { clock, dayOf, instant, millions, number, percent, seconds, shortDay } from "../format";
 
 echarts.use([LineChart, ScatterChart, DataZoomComponent, GridComponent, MarkAreaComponent, MarkLineComponent,
-  MarkPointComponent, TooltipComponent, CanvasRenderer]);
+  MarkPointComponent, TooltipComponent, AxisBreak, CanvasRenderer]);
 
 const CORAL = "#e8391a", INK = "#1d2433", GREY = "#8a93a3";
 type Moment = Action["momento"];
 
-/** cursor: cuántas lecturas se ven durante la reproducción; null muestra todo. */
-export function SignalChart({ curve, alert, threshold, moment, cursor }: {
-  curve: Curve; alert: Alert | null; threshold: number | null; moment: Moment; cursor: number | null;
+/** cursor: cuántas lecturas se ven durante la reproducción; null muestra todo. zoom: acercarse al momento que dio el chat. */
+export function SignalChart({ curve, alert, threshold, moment, zoom, cursor }: {
+  curve: Curve; alert: Alert | null; threshold: number | null; moment: Moment; zoom: boolean; cursor: number | null;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<echarts.ECharts | null>(null);
@@ -30,22 +31,25 @@ export function SignalChart({ curve, alert, threshold, moment, cursor }: {
   // Datos y ejes: solo cambian con la ventana.
   useEffect(() => {
     const times = timesOf(curve);
-    const long = curve.dias.length > 1;
-    const low = moment && instant(moment.dia, seconds(moment.hora));
+    const long = curve.dias.length > 1, cut = sliced(curve);
+    const wide = times.length > 1500;  // en franjas cortas el control de zoom solo quita espacio
+    const low = zoom && moment ? instant(moment.dia, seconds(moment.hora)) : null;
     // Si la ventana es larga, se acerca al momento de la respuesta sin cambiar el filtro.
     const near = low !== null && times.length > 2200 ? { startValue: low - 3600e3, endValue: low + 3600e3 } : { start: 0, end: 100 };
     chart.current!.setOption({
       animation: false, useUTC: true, textStyle: { fontFamily: "Archivo Variable, sans-serif" },
-      grid: { left: 52, right: 18, top: 34, bottom: 74 },
+      grid: { left: 52, right: 18, top: 30, bottom: wide ? 70 : 26 },
       xAxis: { type: "time", min: times[0], max: times.at(-1), splitLine: { show: false },
+        // Varios días en la misma franja: se ponen lado a lado, sin las horas que no se están mirando.
+        breaks: cut ? curve.dias.slice(1).map((_, k) => ({ start: times[(k + 1) * curve.por_dia - 1], end: times[(k + 1) * curve.por_dia], gap: "1.2%" })) : [],
+        breakArea: { show: cut, expandOnClick: false, zigzagAmplitude: 0, itemStyle: { color: "#f4f5f8", borderColor: "#dfe3ea", borderType: "solid", opacity: 1 } },
         axisLine: { lineStyle: { color: "#c9ced8" } },
-        axisLabel: { color: "#5b6475", hideOverlap: true, formatter: (v: number) =>
-          long && clock(v) === "00:00:00" ? shortDay(dayOf(v)) : clock(v).slice(0, clock(v).endsWith(":00") ? 5 : 8) } },
+        axisLabel: { color: "#5b6475", hideOverlap: true, show: !cut, formatter: (v: number) => long && clock(v) === "00:00:00" ? shortDay(dayOf(v)) : clock(v).slice(0, clock(v).endsWith(":00") ? 5 : 8) } },
       yAxis: { type: "value", min: 0, splitLine: { lineStyle: { color: "#eceef2" } },
         axisLabel: { color: "#5b6475", formatter: (v: number) => (v ? millions(v) : "0") } },
-      dataZoom: [{ type: "inside", ...near, minValueSpan: 120e3 },
+      dataZoom: [{ type: "inside", ...near, minValueSpan: 120e3 }, ...(!wide ? [] : [
         { type: "slider", showDataShadow: false, ...near, height: 24, bottom: 12, minValueSpan: 120e3, borderColor: "#dfe3ea", fillerColor: "rgba(29,36,51,.07)",
-          labelFormatter: (v: number) => clock(v), textStyle: { color: "#5b6475" } }],
+          labelFormatter: (v: number) => clock(v), textStyle: { color: "#5b6475" } }])],
       tooltip: { trigger: "axis", borderColor: "#dfe3ea", textStyle: { color: INK }, axisPointer: { lineStyle: { color: GREY } },
         formatter: (items: { dataIndex: number; seriesId: string; value: [number, number | null] }[]) => {
           if (!items.length) return "";
@@ -56,7 +60,7 @@ export function SignalChart({ curve, alert, threshold, moment, cursor }: {
           return `<b>${shortDay(dayOf(at))}, ${clock(at)}</b><br>Señal: <b>${number(seen)}</b><br>Lo habitual: ${ref ? number(ref) : "sin referencia"}<br>Variación: <b>${percent(change)}</b>`;
         } },
     }, true);
-  }, [curve, moment]);
+  }, [curve, moment, zoom]);
 
   // Trazos y marcas: cambian con la regla, la respuesta del chat y la reproducción.
   useEffect(() => {
@@ -86,13 +90,16 @@ export function SignalChart({ curve, alert, threshold, moment, cursor }: {
       line("deficit", deficit, { color: CORAL, width: 3 }, {
         markLine: { silent: true, symbol: "none", lineStyle: { color: CORAL, type: "solid", width: 1.5 },
           label: { position: "end", color: CORAL, fontWeight: 700, formatter: (p: { value: number }) => `Aviso ${clock(p.value)}` },
-          data: fired.slice(0, 1).map((t) => ({ xAxis: t })) } }),
+          data: fired.map((t, i) => ({ xAxis: t, label: { show: i === 0 }, lineStyle: { opacity: i ? 0.4 : 1 } })) } }),
+      // Con días lado a lado, el nombre de cada día va centrado bajo su tramo.
+      { id: "dias", type: "scatter", silent: true, clip: false, symbolSize: 0.1, label: { show: true, position: "bottom", distance: 6, color: "#5b6475", formatter: (p: { value: number[] }) => shortDay(dayOf(p.value[0])) },
+        data: sliced(curve) ? curve.dias.map((_, k) => [times[Math.floor((k + 0.5) * curve.por_dia)], 0]) : [] },
       { id: "momento", type: "scatter", silent: true, symbolSize: 13, z: 10, data: at !== null && value !== null ? [[at, value]] : [],
         itemStyle: { color: INK, borderColor: "#fff", borderWidth: 3, shadowBlur: 6, shadowColor: "rgba(29,36,51,.35)" },
         label: { show: true, position: place < 0.1 ? "right" : place > 0.9 ? "left" : "bottom", distance: 8, color: INK, fontWeight: 700, backgroundColor: "rgba(255,255,255,.88)", padding: [3, 5],
           formatter: () => `${clock(at!)} · ${number(value)}` } },
     ] });
-  }, [curve, alert, threshold, moment, cursor]);
+  }, [curve, alert, threshold, moment, zoom, cursor]);
 
   return <div ref={box} className="signal" role="img"
     aria-label="Señal de visibilidad de tiendas en el tiempo, comparada con la mediana de los días anteriores" />;
@@ -108,11 +115,14 @@ export function timesOf(curve: Curve): number[] {
   return times;
 }
 
+/** Varios días, pero no completos. */
+const sliced = (curve: Curve) => curve.dias.length > 1 && curve.por_dia * curve.paso_s < 86400;
+
 /** Con varios días y una franja, corta la línea entre un día y el siguiente: esas horas no se están mirando.
  *  Son muchos puntos vacíos, y no uno, para que el muestreo de la gráfica no se salte el corte. */
 function points(curve: Curve, times: number[], values: (number | null)[]): [number, number | null][] {
   const size = curve.por_dia;
-  if (curve.dias.length < 2 || size * curve.paso_s >= 86400) return values.map((v, i) => [times[i], v]);
+  if (!sliced(curve)) return values.map((v, i) => [times[i], v]);
   return values.flatMap((v, i): [number, number | null][] => {
     if (!i || i % size) return [[times[i], v]];
     const from = times[i - 1], step = (times[i] - from) / 121;

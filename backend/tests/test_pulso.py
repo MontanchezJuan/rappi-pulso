@@ -286,3 +286,15 @@ def test_gives_up_on_time(s, monkeypatch):
     start = time.monotonic()
     r = chat.answer("¿Cuál fue el mínimo?", [], s, CASE, KEY, timed_gemini(0.8, 0.8))
     assert r["modo"] == "local" and r["aviso"] and time.monotonic() - start < 0.5
+
+
+def test_whole_day_rules(s):
+    """Con 20 % durante 1 min suena 19 veces en siete días; con 25 % durante 30 s, solo en las dos caídas."""
+    day = Window("2026-02-10", "06:30", "24:00")
+    loose, strict = metrics.simulate(s, day, 20, 60), metrics.simulate(s, day, 25, 30)
+    assert (loose["total_avisos"], strict["total_avisos"]) == (19, 3)
+    assert {d["dia"][-2:]: d["avisos"] for d in strict["por_dia"] if d["avisos"]} == {"08": 2, "10": 1}
+    assert strict["peor"]["hora"] == "16:17:50" and strict["antes_del_peor_s"] == 50 * 60 + 50
+    sunday = metrics.simulate(s, Window("2026-02-08", "06:30", "24:00"), 25, 30)
+    assert [a["aviso"] for a in sunday["avisos"]] == [a["aviso"] for a in metrics.simulate(
+        s, Window("2026-02-08", "18:00", "19:00"), 25, 30)["avisos"]]

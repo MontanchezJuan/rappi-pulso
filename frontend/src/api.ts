@@ -14,7 +14,7 @@ export interface Curve {
 }
 export interface Summary {
   ventana: Win; media: number | null; minimo: Point | null; maximo: Point | null; peor: Point | null; ceros: number;
-  cobertura: { lecturas: number; esperadas: number; cobertura_pct: number; suficiente: boolean; huecos_total: number;
+  cobertura: { lecturas: number; esperadas: number; cobertura_pct: number; suficiente: boolean; huecos_total: number; fuera_de_muestra: number;
     huecos: { dia: string; desde: string; hasta: string; faltan: number; minutos: number }[] };
   comparacion: { pares: number; media_observada: number | null; media_referencia: number | null; variacion_pct: number | null; motivo: string | null };
 }
@@ -22,14 +22,19 @@ export interface WindowData { resumen: Summary; serie: Curve; horas: Hour[] }
 export interface Alert {
   suficiente: boolean; motivo?: string; umbral_pct: number; duracion_s: number;
   avisos: { cruce: string; aviso: string }[]; primer_cruce: string | null; primer_aviso: string | null;
-  minimo: Point | null; antes_del_minimo_s: number | null; total_avisos: number; dias_comparables: number;
+  peor: Point | null; antes_del_peor_s: number | null; total_avisos: number; dias_comparables: number;
   por_dia: { dia: string; avisos: number; avisos_semana_anterior: number | null }[];
 }
 export interface Threshold { umbral: number; avisos: number; primer_aviso: string | null }
 export interface Action extends Win { tipo: "enfocar"; momento: { dia: string; hora: string } | null; umbral?: number; duracion_s?: number }
+/** Lo que cada consulta usó para responder. Cada una trae solo algunos campos. */
+export interface Evidence {
+  ventana?: Win; cobertura?: { lecturas: number; esperadas: number }; lecturas?: number; pares?: number; esperadas?: number;
+  lectura?: Point | null; peor?: Point | null; minimo?: Point | null; por_dia?: Alert["por_dia"];
+}
 export interface Answer {
   respuesta: string; modo: "gemini" | "local"; modelo: string | null; aviso: string | null; accion: Action | null;
-  consultas: { funcion: string; argumentos: Record<string, unknown> }[];
+  consultas: { funcion: string; argumentos: Record<string, unknown>; datos: Evidence }[];
 }
 export interface Turn { role: "user" | "assistant"; text: string }
 

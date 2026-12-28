@@ -148,11 +148,11 @@ def simular_alerta(s: Series, w: Window, umbral: float = 20, duracion_s: int = 6
     if not data["primer_aviso"]:
         text = f"{rule}, no habría sonado ningún aviso {where(w)}."
     else:
-        gap = data["antes_del_minimo_s"]
+        gap = data["antes_del_peor_s"]
         text = (f"{rule}, el primer aviso {where(w)} habría sonado a las {data['primer_aviso']}. "
                 f"La señal cruzó el límite a las {data['primer_cruce']}")
-        text += (f" y el mínimo llegó {span(gap)} después del aviso." if gap > 0
-                 else " y el mínimo ya había pasado." if gap < 0 else " y el aviso coincide con el mínimo.")
+        text += (f" y el peor momento llegó {span(gap)} después del aviso, a las {data['peor']['hora']}." if gap > 0
+                 else " y el peor momento ya había pasado." if gap < 0 else " y el aviso coincide con el peor momento.")
     text += (f" En {data['dias_comparables']} días comparables, la regla habría sonado "
              f"{data['total_avisos']} {'vez' if data['total_avisos'] == 1 else 'veces'}.")
     return _reply(text, data, action)

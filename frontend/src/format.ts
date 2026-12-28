@@ -8,6 +8,7 @@ const LONG = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "
 export const number = (v: number | null | undefined) => (v == null ? "Sin dato" : integer.format(v));
 export const percent = (v: number | null | undefined) =>
   v == null ? "Sin referencia" : `${v < 0 ? "−" : v > 0 ? "+" : ""}${decimal.format(Math.abs(v))} %`;
+export const limit = (v: number) => `${integer.format(v) === String(v) ? v : decimal.format(v)} %`;
 export const millions = (v: number) => `${decimal.format(v / 1e6)} M`;
 
 const parts = (day: string) => day.split("-").map(Number) as [number, number, number];

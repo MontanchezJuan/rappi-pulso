@@ -228,7 +228,7 @@ def simulate(s: Series, w: Window, threshold: float = 20, seconds: int = 60) -> 
     days = comparable_days(s, cols)
     base = {"ventana": w.public(), "umbral_pct": threshold, "duracion_s": seconds,
             "suficiente": row in days, "avisos": [], "primer_cruce": None, "primer_aviso": None,
-            "minimo": extreme(s, w), "antes_del_minimo_s": None,
+            "peor": extreme(s, w, "minimo", "variacion"), "antes_del_peor_s": None,
             "por_dia": [{"dia": str(s.days[d]), "avisos": len(alerts(s, d, cols, threshold, seconds)),
                          "avisos_semana_anterior": alerts_last_week(s, d, cols, threshold, seconds)}
                         for d in days]}
@@ -240,9 +240,9 @@ def simulate(s: Series, w: Window, threshold: float = 20, seconds: int = 60) -> 
     base["avisos"] = [{"cruce": clock(a), "aviso": clock(b)} for a, b in found]
     if found:
         cross, fire = found[0]
-        minimum = to_slot(base["minimo"]["hora"]) + int(base["minimo"]["hora"][6:]) // STEP
+        worst = to_slot(base["peor"]["hora"]) + int(base["peor"]["hora"][6:]) // STEP
         base |= {"primer_cruce": clock(cross), "primer_aviso": clock(fire),
-                 "antes_del_minimo_s": (minimum - fire) * STEP}
+                 "antes_del_peor_s": (worst - fire) * STEP}
     return base
 
 
