@@ -1,0 +1,187 @@
+"""Cifras calculadas aparte (ChatGPT y a mano) y casos límite. Aquí se comparan; la app nunca las usa."""
+
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from app import chat, metrics, rules, tools
+from app.config import Settings
+from app.main import create_app
+from app.metrics import Window
+from app.series import build, load, parse_stamp
+
+CASE = Window("2026-02-10", "15:00", "17:00")
+GAP = Window("2026-02-08", "19:00", "20:00")
+
+
+@pytest.fixture(scope="session")
+def s():
+    return load(Settings().data_file)
+
+
+@pytest.fixture(scope="session")
+def client():
+    return TestClient(create_app(Settings(gemini_api_key="")))
+
+
+def test_stamp_ignores_system_language():
+    stamp = "Wed Feb 11 2026 13:59:40 GMT-0500 (hora est\ufffdndar de Colombia)"
+    assert parse_stamp(stamp) == datetime(2026, 2, 11, 13, 59, 40)
+
+
+def test_dataset(s):
+    assert s.stats == {"archivos": 201, "lecturas": 69128, "repetidas": 1987, "conflictos": 0, "unicas": 67141,
+                       "saltos": 17, "inicio": "2026-02-01 06:11:20", "fin": "2026-02-11 15:00:00"}
+
+
+def test_extremes(s):
+    top = metrics.extreme(s, Window(), "maximo")
+    assert (top["valor"], top["dia"], top["hora"]) == (6198472, "2026-02-06", "16:01:10")
+    low = metrics.extreme(s, CASE)
+    assert (low["valor"], low["hora"], low["referencia"]) == (1600223, "16:17:50", 5609881)
+    assert (low["variacion_pct"], low["dias_previos"]) == (-71.47, 9)
+
+
+def test_coverage_and_hour(s):
+    assert metrics.coverage(s, CASE)["lecturas"] == 720
+    assert metrics.compare_to_reference(s, Window("2026-02-10", "16:00", "17:00"))["variacion_pct"] == -40.3
+    gap = metrics.summary(s, GAP)
+    assert (gap["cobertura"]["lecturas"], gap["cobertura"]["esperadas"]) == (3, 360)
+    assert gap["comparacion"]["variacion_pct"] is None
+
+
+@pytest.mark.parametrize("threshold,cross,fire,total", [
+    (20, "15:25:50", "15:26:50", 4), (25, "15:26:30", "15:27:30", 1),
+    (50, "15:29:10", "15:30:10", 1), (75, None, None, 0)])
+def test_alerts(s, threshold, cross, fire, total):
+    r = metrics.simulate(s, CASE, threshold, 60)
+    assert (r["primer_cruce"], r["primer_aviso"], r["total_avisos"]) == (cross, fire, total)
+
+
+def synthetic(last_day):
+    """Tres días planos en 100 y un cuarto día con los valores dados (None = sin lectura)."""
+    start, values = datetime(2026, 1, 1, 10), {}
+    for d in range(3):
+        for i in range(len(last_day)):
+            values[start + timedelta(days=d, seconds=10 * i)] = 100
+    for i, v in enumerate(last_day):
+        if v is not None:
+            values[start + timedelta(days=3, seconds=10 * i)] = v
+    return build(values, {})
+
+
+@pytest.mark.parametrize("last_day,expected", [
+    ([80] * 7, 1),  # umbral inclusivo: siete lecturas abarcan 60 s
+    ([80] * 6 + [100], 0),
+    ([80] * 6 + [None] + [80] * 6, 0),  # un hueco reinicia el conteo
+    ([80] * 7 + [100] + [80] * 7, 2)])
+def test_alert_persistence(last_day, expected):
+    s = synthetic(last_day)
+    cols = slice(3600, 3600 + len(last_day))
+    assert len(metrics.alerts(s, 3, cols, 20, 60)) == expected
+
+
+def test_reference_never_uses_the_future(s):
+    """Borrar todo lo posterior no puede cambiar la referencia de un día."""
+    values = {datetime.combine(s.days[r], datetime.min.time()) + timedelta(seconds=10 * int(c)): int(s.observed[r, c])
+              for r, c in zip(*np.nonzero(~np.isnan(s.observed)), strict=True) if r <= 5}
+    np.testing.assert_array_equal(build(values, {}).reference[5], s.reference[5])
+
+
+@pytest.mark.parametrize("question,name,args", [
+    ("¿Cuál fue el mínimo del 10 de febrero entre las tres y las cinco de la tarde?", "extremo",
+     {"dia": "2026-02-10", "desde": "15:00", "hasta": "17:00", "tipo": "minimo"}),
+    ("¿Qué pasó el 8 de febrero entre las 19:00 y las 20:00?", "resumen",
+     {"dia": "2026-02-08", "desde": "19:00", "hasta": "20:00"}),
+    ("¿Cuándo habría avisado una alerta del 25 %?", "simular_alerta", {"umbral": 25}),
+    ("Si pongo una alarma cuando baje a la mitad, ¿a qué hora me entero?", "simular_alerta", {"umbral": 50}),
+    ("Compara el 10 y el 9 de febrero de 3 a 5 pm", "comparar_dias",
+     {"dia": "2026-02-10", "otro_dia": "2026-02-09", "desde": "15:00", "hasta": "17:00"}),
+    ("¿Cuántas tiendas cerraron?", "fuera_de_alcance", {"tema": "tiendas"}),
+    ("¿Por qué cayó?", "fuera_de_alcance", {"tema": "causa"})])
+def test_rules(question, name, args):
+    found, params = rules.interpret(question)
+    assert found == name
+    assert params == args
+
+
+def test_unknown_question_is_not_guessed():
+    assert rules.interpret("Cuéntame un chiste") is None
+
+
+def test_question_overrides_filter(s):
+    r = tools.execute("extremo", {"tipo": "minimo", "dia": "2026-02-09"}, s, CASE)
+    assert (r["accion"]["dia"], r["accion"]["desde"], r["accion"]["hasta"]) == ("2026-02-09", "00:00", "24:00")
+    same = tools.execute("extremo", {"tipo": "minimo"}, s, CASE)
+    assert same["accion"]["momento"]["hora"] == "16:17:50"
+
+
+def test_dashboard_and_chat_agree(client):
+    window = {"dia": "2026-02-10", "desde": "15:00", "hasta": "17:00"}
+    low = client.get("/api/ventana", params=window).json()["resumen"]["minimo"]
+    body = client.post("/api/chat", json={"pregunta": "¿Cuál fue el mínimo?", "ventana": window}).json()
+    assert body["modo"] == "local"
+    assert body["accion"]["momento"]["hora"] == low["hora"]
+    assert tools.num(low["valor"]) in body["respuesta"]
+
+
+def test_bad_window(client):
+    assert client.get("/api/ventana", params={"dia": "2026-03-01"}).status_code == 422
+    assert client.get("/api/ventana", params={"desde": "17:00", "hasta": "15:00"}).status_code == 422
+    assert client.get("/api/alerta", params={"dia": "2026-02-10", "umbral": 5}).status_code == 422
+
+
+def fake_gemini(text, fail=False):
+    """Primero pide una función y luego responde con el texto dado."""
+    from google.genai import types
+    turns = iter([types.Part.from_function_call(name="extremo", args={"tipo": "minimo"}),
+                  types.Part.from_text(text=text)])
+
+    def generate(**_):
+        if fail:
+            raise TimeoutError
+        part = next(turns)
+        content = types.Content(role="model", parts=[part])
+        return SimpleNamespace(function_calls=[part.function_call] if part.function_call else None,
+                               text=part.text, candidates=[SimpleNamespace(content=content)])
+    return lambda _: SimpleNamespace(models=SimpleNamespace(generate_content=generate))
+
+
+@pytest.mark.parametrize("text,kept", [
+    ("El mínimo fue 1.600.223 a las 16:17:50, una variación de −71,47 %.", True),
+    ("El mínimo fue 1.700.000 a las 16:17:50.", False),
+    ("Bajó a 1.600.223 debido a una caída del servidor.", False)])
+def test_gemini_text_is_checked(s, text, kept):
+    r = chat.answer("¿Y el mínimo?", [], s, CASE, Settings(gemini_api_key="x"), fake_gemini(text))
+    assert (r["respuesta"] == text) is kept
+    assert "1.600.223" in r["respuesta"]
+    assert bool(r["aviso"]) is not kept
+
+
+def test_falls_back_without_gemini(s):
+    r = chat.answer("¿Cuál fue el mínimo?", [], s, CASE, Settings(gemini_api_key="x"), fake_gemini("", True))
+    assert r["modo"] == "local" and "16:17:50" in r["respuesta"] and r["aviso"]
+
+
+def test_slow_wording_still_answers(s):
+    """Gemini elige la consulta y luego falla: responde Python con esa misma consulta."""
+    good = fake_gemini("")(None).models.generate_content
+    count = iter(range(9))
+
+    def generate(**k):
+        if next(count):
+            raise TimeoutError
+        return good(**k)
+    factory = lambda _: SimpleNamespace(models=SimpleNamespace(generate_content=generate))  # noqa: E731
+    r = chat.answer("¿Y el mínimo?", [], s, CASE, Settings(gemini_api_key="x"), factory)
+    assert r["modo"] == "gemini" and "16:17:50" in r["respuesta"]
+
+
+def test_sunday_alerts_vanish_against_last_sunday(s):
+    days = {d["dia"][-2:]: d for d in metrics.simulate(s, CASE, 20, 60)["por_dia"]}
+    assert (days["08"]["avisos"], days["08"]["avisos_semana_anterior"]) == (3, 0)
+    assert (days["10"]["avisos"], days["10"]["avisos_semana_anterior"]) == (1, 1)
+    assert days["04"]["avisos_semana_anterior"] is None

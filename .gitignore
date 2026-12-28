@@ -28,3 +28,4 @@ Thumbs.db
 
 # Datos originales del reto
 data/raw/
+.claude/

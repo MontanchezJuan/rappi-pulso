@@ -3,9 +3,9 @@ testpaths = ["tests"]
 pythonpath = ["."]
 
 [tool.ruff]
-line-length = 110
+line-length = 120
 target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
-ignore = ["B008"]  # Filters() es inmutable: es seguro como valor por defecto
+ignore = ["E501"]  # frases largas en español
