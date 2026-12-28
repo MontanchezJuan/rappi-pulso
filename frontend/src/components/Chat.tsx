@@ -55,7 +55,7 @@ export function Chat({ meta, view, onAction }: { meta: Meta; view: Win; onAction
             {i.answer ? <div className="answer">
               <p>{i.answer.respuesta}</p>
               {i.answer.accion && <button className="link" onClick={() => onAction(i.answer!.accion!)}>Ver en gráfica</button>}
-              <details><summary>{i.answer.modo === "gemini" ? "Interpretó Gemini, calculó Python" : "Respondió el modo local"}</summary>
+              <details><summary>{i.answer.modo === "gemini" ? "Interpretó Gemini, respondió Python" : "Respondió el modo local"}</summary>
                 {i.answer.consultas.map((c, k) => <p key={k}><code>{c.funcion}({Object.entries(c.argumentos).map(([a, b]) => `${a}: ${b}`).join(", ")})</code></p>)}
                 {i.answer.consultas.length === 0 && <p>No consultó los datos.</p>}
                 {i.answer.modelo && <p>Modelo: {i.answer.modelo}</p>}</details>

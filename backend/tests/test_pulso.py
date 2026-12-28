@@ -134,50 +134,45 @@ def test_bad_window(client):
     assert client.get("/api/alerta", params={"dia": "2026-02-10", "umbral": 5}).status_code == 422
 
 
-def fake_gemini(text, fail=False):
-    """Primero pide una función y luego responde con el texto dado."""
-    from google.genai import types
-    turns = iter([types.Part.from_function_call(name="extremo", args={"tipo": "minimo"}),
-                  types.Part.from_text(text=text)])
-
+def fake_gemini(*calls):
+    """Un Gemini que devuelve estas llamadas, o que falla si no recibe ninguna."""
     def generate(**_):
-        if fail:
+        if not calls:
             raise TimeoutError
-        part = next(turns)
-        content = types.Content(role="model", parts=[part])
-        return SimpleNamespace(function_calls=[part.function_call] if part.function_call else None,
-                               text=part.text, candidates=[SimpleNamespace(content=content)])
+        return SimpleNamespace(function_calls=[SimpleNamespace(name=n, args=a) for n, a in calls])
     return lambda _: SimpleNamespace(models=SimpleNamespace(generate_content=generate))
 
 
-@pytest.mark.parametrize("text,kept", [
-    ("El mínimo fue 1.600.223 a las 16:17:50, una variación de −71,47 %.", True),
-    ("El mínimo fue 1.700.000 a las 16:17:50.", False),
-    ("Bajó a 1.600.223 debido a una caída del servidor.", False)])
-def test_gemini_text_is_checked(s, text, kept):
-    r = chat.answer("¿Y el mínimo?", [], s, CASE, Settings(gemini_api_key="x"), fake_gemini(text))
-    assert (r["respuesta"] == text) is kept
-    assert "1.600.223" in r["respuesta"]
-    assert bool(r["aviso"]) is not kept
+KEY = Settings(gemini_api_key="x")
+
+
+def test_python_writes_the_answer(s):
+    r = chat.answer("¿Y el mínimo?", [], s, CASE, KEY, fake_gemini(("extremo", {"tipo": "minimo"})))
+    assert r["modo"] == "gemini" and "1.600.223" in r["respuesta"] and "−71,47 %" in r["respuesta"]
+    assert r["accion"]["momento"]["hora"] == "16:17:50"
+
+
+def test_comparison_direction_depends_on_order(s):
+    """Caso real: Gemini redactó este sentido al revés."""
+    w = Window("2026-02-08", "18:00", "19:00")
+    args = {"desde": "18:00", "hasta": "19:00"}
+    first = tools.execute("comparar_dias", args | {"dia": "2026-02-08", "otro_dia": "2026-02-01"}, s, w)["texto"]
+    other = tools.execute("comparar_dias", args | {"dia": "2026-02-01", "otro_dia": "2026-02-08"}, s, w)["texto"]
+    assert "18,74 % por debajo del domingo 1" in first
+    assert "23,07 % por encima del domingo 8" in other
+
+
+def test_two_topics_and_bad_parameters(s):
+    r = chat.answer("?", [], s, CASE, KEY, fake_gemini(
+        ("fuera_de_alcance", {"tema": "tiendas"}), ("fuera_de_alcance", {"tema": "causa"})))
+    assert "no identifica tiendas" in r["respuesta"] and "no por qué" in r["respuesta"]
+    r = chat.answer("?", [], s, CASE, KEY, fake_gemini(("resumen", {"dia": "2030-01-01"})))
+    assert "La muestra va del" in r["respuesta"]
 
 
 def test_falls_back_without_gemini(s):
-    r = chat.answer("¿Cuál fue el mínimo?", [], s, CASE, Settings(gemini_api_key="x"), fake_gemini("", True))
+    r = chat.answer("¿Cuál fue el mínimo?", [], s, CASE, KEY, fake_gemini())
     assert r["modo"] == "local" and "16:17:50" in r["respuesta"] and r["aviso"]
-
-
-def test_slow_wording_still_answers(s):
-    """Gemini elige la consulta y luego falla: responde Python con esa misma consulta."""
-    good = fake_gemini("")(None).models.generate_content
-    count = iter(range(9))
-
-    def generate(**k):
-        if next(count):
-            raise TimeoutError
-        return good(**k)
-    factory = lambda _: SimpleNamespace(models=SimpleNamespace(generate_content=generate))  # noqa: E731
-    r = chat.answer("¿Y el mínimo?", [], s, CASE, Settings(gemini_api_key="x"), factory)
-    assert r["modo"] == "gemini" and "16:17:50" in r["respuesta"]
 
 
 def test_sunday_alerts_vanish_against_last_sunday(s):

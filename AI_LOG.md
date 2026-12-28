@@ -10,7 +10,7 @@ Preparé con Claude y ChatGPT una plantilla con datos ficticios: React, FastAPI,
 |---|---|---|
 | ChatGPT | Analizar los CSV, proponer la idea de Pulso y las cifras de aceptación | Claude las recalculó desde el ZIP con otro código; coincidieron |
 | Claude Code | Escribir la aplicación, las pruebas y el despliegue | Pruebas automáticas y recorrido en el navegador |
-| Gemini | Dentro de la app: interpretar la pregunta y redactar | Preguntas reales y comprobación automática de cifras |
+| Gemini | Dentro de la app: traducir la pregunta a una consulta | Preguntas reales y pruebas automáticas |
 
 De la plantilla se reutilizaron la estructura, la conexión con Gemini y los scripts. El motor de cálculo, el simulador, las consultas y la pantalla se escribieron hoy.
 
@@ -22,4 +22,10 @@ De la plantilla se reutilizaron la estructura, la conexión con Gemini y los scr
 | Un solo servicio | Web y API separadas | Un despliegue y sin CORS |
 | No calcular dinero ni tiendas cerradas | Estimarlo | Los datos no lo permiten |
 
-Hallazgo al revisar: ChatGPT propuso subir el umbral de 20 % a 25 % para evitar tres avisos. Los tres eran del domingo 8. Frente al domingo anterior no suena ninguno, así que el problema es con qué día se compara, no solo el umbral.
+## Errores de la IA que cambiaron el diseño
+
+**Gemini invirtió una comparación.** Primero redactaba la respuesta y un verificador revisaba sus cifras. En una prueba dijo que el domingo 1 estuvo «18,74 % más» que el 8. La cifra existía, pero el sentido era otro: el 8 estuvo 18,74 % por debajo del 1. Desde entonces Gemini solo elige la consulta y Python escribe.
+
+**Una caída quedó sin ver.** El análisis de ChatGPT solo miró de 15:00 a 17:00. El mapa por horas mostró otra el domingo 8: a las 18:36:20 la señal estuvo 56,31 % por debajo de lo habitual, poco antes del hueco de las 19:00.
+
+**El umbral no era el problema.** ChatGPT propuso subir el umbral de 20 % a 25 % para evitar tres avisos entre las 15:00 y las 17:00. Los tres eran del domingo 8. Frente al domingo anterior no suena ninguno, así que el problema es con qué día se compara, no solo el umbral.

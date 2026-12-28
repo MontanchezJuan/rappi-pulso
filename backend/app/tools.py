@@ -35,6 +35,11 @@ def where(w: Window) -> str:
     return day if (w.start, w.end) == ("00:00", "24:00") else f"{day}, de {w.start} a {w.end}"
 
 
+def when(w: Window, point: dict) -> str:
+    """No repite el día si la ventana ya lo dice."""
+    return f"a las {point['hora']}" if w.day else f"el {day_name(point['dia'])} a las {point['hora']}"
+
+
 def span(seconds: int) -> str:
     minutes, rest = divmod(abs(seconds), 60)
     return " ".join(x for x in (f"{minutes} min" if minutes else "", f"{rest} s" if rest else "") if x) or "0 s"
@@ -70,7 +75,7 @@ def resumen(s: Series, w: Window) -> dict:
         text += f". {_partial(cover)} No alcanza para diagnosticar toda la franja."
     else:
         text += f". No hay referencia: {comparison['motivo']}."
-    text += f" El mínimo fue {num(low['valor'])}, el {day_name(low['dia'])} a las {low['hora']}."
+    text += f" El mínimo fue {num(low['valor'])}, {when(w, low)}."
     return _reply(text, data, focus(w, low))
 
 
@@ -86,7 +91,7 @@ def extremo(s: Series, w: Window, tipo: str = "minimo", medida: str = "valor") -
     if medida == "variacion":
         name = {"minimo": "La mayor caída frente a la referencia",
                 "maximo": "La mayor subida frente a la referencia"}[tipo]
-    text = f"{name} {where(w)} fue {num(point['valor'])}, el {day_name(point['dia'])} a las {point['hora']}."
+    text = f"{name} {where(w)} fue {num(point['valor'])}, {when(w, point)}."
     if point["referencia"] is not None:
         text += (f" La mediana de {point['dias_previos']} días previos en ese mismo segundo es "
                  f"{num(point['referencia'])}: una variación de {pct(point['variacion_pct'])}.")
@@ -197,8 +202,8 @@ TOOLS: dict[str, tuple[Callable, str, dict, tuple[str, ...]]] = {
     "cobertura": (cobertura, "Cuántas lecturas hay, cuántas faltan y dónde están los huecos.", {}, ()),
     "peores_horas": (peores_horas, "Las tres horas con mayor caída frente a lo habitual.", {}, ()),
     "simular_alerta": (simular_alerta, "Cuándo habría sonado una alerta en un día.", {
-        "umbral": {"type": "number", "description": "Caída mínima en %, de 10 a 80. Por defecto 20."},
-        "duracion_s": {"type": "integer", "description": "Segundos seguidos: 30, 60, 120 o 300."}}, ()),
+        "umbral": {"type": "number", "description": "Caída mínima en %, de 10 a 80. Si no la dicen, omítela."},
+        "duracion_s": {"type": "integer", "description": "Solo si la pregunta dice cuánto tiempo: 30, 60, 120 o 300. Si no, omítelo."}}, ()),
     "explicar_metodo": (explicar_metodo, "Cómo se calcula la referencia, la variación o la cobertura.", {}, ()),
     "fuera_de_alcance": (fuera_de_alcance, "Úsala si piden algo que el archivo no contiene.", {
         "tema": {"type": "string", "enum": list(LIMITS)}}, ("tema",)),

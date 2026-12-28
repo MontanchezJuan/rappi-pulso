@@ -20,7 +20,7 @@ Prueba técnica de Rappi Makers, Interns (Tech/AI). Juan Felipe Montanchez Botin
 CSV -> series.py    matriz de 11 días por 8.640 lecturas diarias
        metrics.py   todos los cálculos (dashboard, chat y simulador usan los mismos)
        tools.py     ocho consultas permitidas, con parámetros validados
-       chat.py      Gemini elige la consulta y redacta; se comprueba cada cifra
+       chat.py      Gemini traduce la pregunta a una consulta; Python escribe la respuesta
        rules.py     modo local si Gemini falla
        main.py      FastAPI entrega la API y la web de React + ECharts
 ```
@@ -29,7 +29,7 @@ CSV -> series.py    matriz de 11 días por 8.640 lecturas diarias
 - **Variación** = observado ÷ habitual − 1.
 - **Cobertura:** con menos del 90 % de las lecturas no se diagnostica la franja. Un hueco no se rellena ni cuenta como cero.
 - **Alerta:** suena cuando la señal pasa un tiempo continuo bajo el límite. Siete lecturas seguidas abarcan 60 segundos. Un hueco reinicia el conteo.
-- **Chat:** si el texto de Gemini trae una cifra que Python no calculó, o afirma una causa, se reemplaza.
+- **Chat:** Gemini nunca escribe cifras. Elige consultas de una lista cerrada, y Python calcula y redacta.
 
 ## Ejecutar
 
@@ -47,9 +47,9 @@ Abre http://127.0.0.1:8000. Sin `GEMINI_API_KEY` en `.env`, el chat usa el modo 
 
 ## Límites
 
-- La referencia mezcla días hábiles y fines de semana. Los tres avisos del domingo 8 desaparecen al compararlo con el domingo anterior. Con once días no se puede aprender un patrón semanal.
+- La referencia mezcla días hábiles y fines de semana. Con la regla del 20 %, los tres avisos del domingo 8 entre las 15:00 y las 17:00 desaparecen al compararlo con el domingo anterior. Con once días no se puede aprender un patrón semanal.
 - Los umbrales son decisiones de diseño. Sin incidentes etiquetados no se sabe qué avisos eran falsos.
 - La simulación mira al pasado: no predice.
-- La comprobación de cifras no garantiza que Gemini haya entendido la pregunta. Por eso cada respuesta muestra la consulta usada.
+- Gemini puede entender mal una pregunta. Por eso cada respuesta muestra la consulta usada.
 
 El uso de IA está en [AI_LOG.md](AI_LOG.md).
