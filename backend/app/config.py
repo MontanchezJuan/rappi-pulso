@@ -22,7 +22,8 @@ class Settings:
     gemini_models: tuple[str, ...] = field(default_factory=lambda: tuple(
         x.strip() for x in os.getenv("GEMINI_MODELS", "gemini-3.5-flash-lite,gemini-3.8-flash").split(",")
         if x.strip()))
-    gemini_timeout_s: float = field(default_factory=lambda: float(os.getenv("GEMINI_TIMEOUT_S", "7")))
+    # Gemini rechaza con 400 cualquier plazo menor de 10 s.
+    gemini_timeout_s: float = field(default_factory=lambda: max(10.0, float(os.getenv("GEMINI_TIMEOUT_S", "10"))))
     chat_per_minute: int = field(default_factory=lambda: int(os.getenv("CHAT_PER_MINUTE", "20")))
     data_file: Path = ROOT / "data/serie.csv.gz"
     frontend_dir: Path = ROOT / "frontend/dist"

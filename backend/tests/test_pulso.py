@@ -193,6 +193,15 @@ def test_falls_back_without_gemini(s):
     assert r["modo"] == "local" and "16:17:50" in r["respuesta"] and r["aviso"]
 
 
+@pytest.mark.parametrize("value,expected", [(None, 10), ("7", 10), ("15", 15)])
+def test_timeout_respects_the_gemini_minimum(monkeypatch, value, expected):
+    """Caso real: con 7 s Gemini rechazaba todas las consultas de la versión publicada."""
+    monkeypatch.delenv("GEMINI_TIMEOUT_S", raising=False)
+    if value:
+        monkeypatch.setenv("GEMINI_TIMEOUT_S", value)
+    assert Settings().gemini_timeout_s == expected
+
+
 def test_notice_names_the_gemini_error_without_details(s):
     def generate(**_):
         raise errors.ClientError(400, {"error": {"code": 400, "status": "INVALID_ARGUMENT", "message": "secreto"}})
