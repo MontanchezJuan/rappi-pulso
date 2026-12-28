@@ -1,5 +1,7 @@
 # Pulso
 
+**Aplicación:** https://rappi-pulso-production.up.railway.app
+
 Dashboard y chat sobre la visibilidad de tiendas de Rappi, del 1 al 11 de febrero de 2026. Muestra qué pasó, lleva la gráfica al segundo exacto y responde: **¿cuándo habría avisado una alerta?**
 
 Prueba técnica de Rappi Makers, Interns (Tech/AI). Juan Felipe Montanchez Botina.

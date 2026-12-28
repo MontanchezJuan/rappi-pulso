@@ -28,4 +28,6 @@ De la plantilla se reutilizaron la estructura, la conexión con Gemini y los scr
 
 **Una caída quedó sin ver.** El análisis de ChatGPT solo miró de 15:00 a 17:00. Al ver los once días completos apareció otra el domingo 8: a las 18:36:20 la señal estuvo 56,31 % por debajo de lo habitual, poco antes del hueco de las 19:00.
 
+**El modo local confundía fechas.** ChatGPT revisó el repositorio publicado y encontró dos fallos: «el domingo 8» se respondía con el día 10, y «el 20 %» se leía como el día 20. Se corrigieron y ahora son pruebas automáticas.
+
 **El umbral no era el problema.** ChatGPT propuso subir el umbral de 20 % a 25 % para evitar tres avisos entre las 15:00 y las 17:00. Los tres eran del domingo 8. Frente al domingo anterior no suena ninguno, así que el problema es con qué día se compara, no solo el umbral.

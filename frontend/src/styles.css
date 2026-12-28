@@ -44,6 +44,7 @@ dt { color: var(--muted); font-size: 13px; } dd { font-size: 19px; font-weight: 
 .chat { grid-column: 2; grid-row: 1 / span 4; position: sticky; top: 12px; height: calc(100vh - 84px); max-height: 860px; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
 .chat header { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .mode { font-size: 13px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); } .mode.gemini { background: #e9f1fd; border-color: #c4d8f6; color: #1b4a92; }
+.mode.failed { background: #fff1e6; border-color: #f3cba8; color: #8a3b00; }
 .mode.local { background: #f1f2f5; color: var(--muted); }
 .log { flex: 1; overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 18px; overscroll-behavior: contain; }
 .ideas { display: grid; gap: 8px; } .ideas button { text-align: left; padding: 10px 12px; }

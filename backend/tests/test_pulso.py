@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from google.genai import errors
 
 from app import chat, metrics, rules, tools
 from app.config import Settings
@@ -100,6 +101,16 @@ def test_reference_never_uses_the_future(s):
     ("Si pongo una alarma cuando baje a la mitad, ¿a qué hora me entero?", "simular_alerta", {"umbral": 50}),
     ("Compara el 10 y el 9 de febrero de 3 a 5 pm", "comparar_dias",
      {"dia": "2026-02-10", "otro_dia": "2026-02-09", "desde": "15:00", "hasta": "17:00"}),
+    # Errores que encontró una revisión con ChatGPT: perdía el día y leía el 20 % como fecha.
+    ("¿Cuál fue el mínimo el domingo 8 entre las 18:00 y las 19:00?", "extremo",
+     {"dia": "2026-02-08", "desde": "18:00", "hasta": "19:00", "tipo": "minimo"}),
+    ("¿Cuándo habría sonado una alerta si la caída superaba el 20 % durante un minuto?", "simular_alerta",
+     {"umbral": 20, "duracion_s": 60}),
+    ("¿Cuándo avisa si cae el 10 por ciento por dos minutos?", "simular_alerta", {"umbral": 10, "duracion_s": 120}),
+    ("¿Qué pasó el domingo 8?", "resumen", {"dia": "2026-02-08"}),
+    ("¿Cuál fue el máximo del 6?", "extremo", {"dia": "2026-02-06", "tipo": "maximo"}),
+    ("Alerta del 20 % el martes 10", "simular_alerta", {"dia": "2026-02-10", "umbral": 20}),
+    ("¿Qué pasó el 10 de marzo?", "resumen", {"dia": "2026-03-10"}),  # fuera de la muestra, no el 10 de febrero
     ("¿Cuántas tiendas cerraron?", "fuera_de_alcance", {"tema": "tiendas"}),
     ("¿Por qué cayó?", "fuera_de_alcance", {"tema": "causa"})])
 def test_rules(question, name, args):
@@ -110,6 +121,13 @@ def test_rules(question, name, args):
 
 def test_unknown_question_is_not_guessed():
     assert rules.interpret("Cuéntame un chiste") is None
+    assert rules.interpret("¿Qué pasó el domingo?") is None  # hay dos domingos: mejor preguntar
+
+
+@pytest.mark.parametrize("pasted", ["abc", " abc\n", '"abc"', "'abc'", "GEMINI_API_KEY=abc", 'GEMINI_API_KEY="abc"'])
+def test_key_survives_a_careless_paste(monkeypatch, pasted):
+    monkeypatch.setenv("GEMINI_API_KEY", pasted)
+    assert Settings().gemini_api_key == "abc"
 
 
 def test_question_overrides_filter(s):
@@ -173,6 +191,19 @@ def test_two_topics_and_bad_parameters(s):
 def test_falls_back_without_gemini(s):
     r = chat.answer("¿Cuál fue el mínimo?", [], s, CASE, KEY, fake_gemini())
     assert r["modo"] == "local" and "16:17:50" in r["respuesta"] and r["aviso"]
+
+
+def test_notice_names_the_gemini_error_without_details(s):
+    def generate(**_):
+        raise errors.ClientError(400, {"error": {"code": 400, "status": "INVALID_ARGUMENT", "message": "secreto"}})
+    broken = lambda _: SimpleNamespace(models=SimpleNamespace(generate_content=generate))  # noqa: E731
+    r = chat.answer("¿Cuál fue el mínimo?", [], s, CASE, KEY, broken)
+    assert r["modo"] == "local" and "400 INVALID_ARGUMENT" in r["aviso"] and "secreto" not in r["aviso"]
+
+
+def test_local_mode_answers_both_topics(s):
+    r = chat.local("¿Cuántas tiendas cerraron y por qué?", s, CASE)
+    assert "no identifica tiendas" in r["respuesta"] and "no por qué" in r["respuesta"]
 
 
 def test_sunday_alerts_vanish_against_last_sunday(s):

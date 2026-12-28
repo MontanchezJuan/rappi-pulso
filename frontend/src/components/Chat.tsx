@@ -15,8 +15,8 @@ export function Chat({ meta, view, onAction }: { meta: Meta; view: Win; onAction
   const [localOnly, setLocalOnly] = useState(!meta.gemini);
   const log = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  const last = items.findLast((i) => i.answer)?.answer;
-  const mode = localOnly ? "local" : last?.modo ?? "gemini";
+  const [failed, setFailed] = useState(false);  // la última consulta a Gemini terminó en el modo local
+  const mode = localOnly ? "local" : failed ? "failed" : "gemini";
 
   useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight, behavior: "smooth" }); }, [items]);
 
@@ -32,6 +32,7 @@ export function Chat({ meta, view, onAction }: { meta: Meta; view: Win; onAction
     try {
       const answer = await api.chat(question, view, history, localOnly);
       setItems((all) => all.map((i) => (i.id === id ? { ...i, answer } : i)));
+      if (!localOnly) setFailed(answer.modo === "local");
       if (answer.accion) onAction(answer.accion);
     } catch (e) {
       setItems((all) => all.map((i) => (i.id === id ? { ...i, error: (e as Error).message } : i)));
@@ -44,8 +45,8 @@ export function Chat({ meta, view, onAction }: { meta: Meta; view: Win; onAction
   return (
     <aside className="chat" aria-label="Chat sobre los datos">
       <header><h2>Pregúntale a Pulso</h2>
-        {meta.gemini ? <button className={`mode ${mode}`} onClick={() => setLocalOnly(!localOnly)} title="Cambiar entre Gemini y el modo local">
-          {mode === "gemini" ? "Gemini" : "Modo local"}</button> : <span className="mode local">Modo local</span>}
+        {meta.gemini ? <button className={`mode ${mode}`} onClick={() => { setLocalOnly(!localOnly); setFailed(false); }} title="Cambiar entre Gemini y el modo local">
+          {{ gemini: "Gemini", failed: "Gemini no respondió", local: "Modo local" }[mode]}</button> : <span className="mode local">Modo local</span>}
       </header>
       <div className="log" ref={log} aria-live="polite">
         {items.length === 0 && <p className="muted">Pregunta qué pasó y la gráfica irá al momento exacto.</p>}

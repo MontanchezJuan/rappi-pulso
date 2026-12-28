@@ -61,8 +61,9 @@ def _gemini(question: str, history: list[dict], s: Series, active: Window, setti
                 raise RuntimeError("no eligió ninguna consulta")
             return [_run(c.name, dict(c.args or {}), s, active) for c in response.function_calls[:MAX_CALLS]], model
         except errors.APIError as error:
-            log.warning("Gemini %s respondió %s", model, error.code)  # sin detalles de la petición
-            reason = {429: "Se agotó el cupo de Gemini por ahora."}.get(error.code, reason)
+            log.warning("Gemini %s respondió %s %s", model, error.code, error.status)  # sin detalles de la petición
+            reason = ("Se agotó el cupo de Gemini por ahora." if error.code == 429
+                      else f"Gemini no respondió ({error.code} {error.status}).")
         except Exception as error:
             log.warning("Fallo con Gemini %s: %s", model, type(error).__name__)
             reason = "Gemini tardó demasiado o no hubo conexión."
@@ -85,6 +86,9 @@ def _answer(calls: list[dict], mode: str, model: str | None = None, notice: str 
 
 
 def local(question: str, s: Series, active: Window, notice: str | None = None) -> dict:
+    limits = rules.topics(question)
+    if len(limits) > 1:
+        return _answer([_run("fuera_de_alcance", {"tema": t}, s, active) for t in limits], "local", notice=notice)
     plan = rules.interpret(question)
     if plan is None:
         return _answer([], "local", notice=notice) | {"respuesta": rules.HELP}
