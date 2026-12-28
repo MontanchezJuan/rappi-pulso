@@ -9,6 +9,7 @@ import { SignalChart } from "./components/SignalChart";
 import { longDay, number, percent, shortDay } from "./format";
 
 const CASE: Win = { dia: "2026-02-10", desde: "15:00", hasta: "17:00" };
+const SUNDAY: Win = { dia: "2026-02-08", desde: "18:00", hasta: "19:00" };
 const GAP: Win = { dia: "2026-02-08", desde: "19:00", hasta: "20:00" };
 const ALL: Win = { dia: null, desde: "00:00", hasta: "24:00" };
 const TIMES = Array.from({ length: 49 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
@@ -101,6 +102,7 @@ export function App() {
         <p>Visibilidad de tiendas, 1 al 11 de febrero de 2026. Hora de Colombia.</p>
         <nav aria-label="Momentos">
           <button aria-pressed={same(view, CASE)} onClick={() => go(CASE)}>La caída del 10</button>
+          <button aria-pressed={same(view, SUNDAY)} onClick={() => go(SUNDAY)}>La caída del 8</button>
           <button aria-pressed={same(view, GAP)} onClick={() => go(GAP)}>El hueco del 8</button>
           <button aria-pressed={same(view, ALL)} onClick={() => go(ALL)}>Todo el período</button>
         </nav>
@@ -114,7 +116,7 @@ export function App() {
               {TIMES.slice(0, -1).map((t) => <option key={t} disabled={t >= view.hasta}>{t}</option>)}{!TIMES.includes(view.desde) && <option>{view.desde}</option>}</select></label>
             <label>Hasta<select value={view.hasta} onChange={(e) => set({ hasta: e.target.value })}>
               {TIMES.slice(1).map((t) => <option key={t} disabled={t <= view.desde}>{t}</option>)}{!TIMES.includes(view.hasta) && <option>{view.hasta}</option>}</select></label>
-            {view.dia && current && s!.cobertura.lecturas > 1 && <div className="play">
+            {view.dia && current && s!.cobertura.suficiente && <div className="play">
               <button className="primary" onClick={() => setPlaying(!playing)}>{playing ? "Pausar" : cursor !== null ? "Continuar" : "Reproducir"}</button>
               {cursor !== null && <button className="link" onClick={() => { setPlaying(false); setCursor(null); }}>Ver completo</button>}</div>}
           </div>

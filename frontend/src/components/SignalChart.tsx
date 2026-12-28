@@ -35,7 +35,7 @@ export function SignalChart({ curve, alert, threshold, moment, cursor }: {
     // Si la ventana es larga, se acerca al momento de la respuesta sin cambiar el filtro.
     const near = low !== null && times.length > 2200 ? { startValue: low - 3600e3, endValue: low + 3600e3 } : { start: 0, end: 100 };
     chart.current!.setOption({
-      animation: false, textStyle: { fontFamily: "Archivo Variable, sans-serif" },
+      animation: false, useUTC: true, textStyle: { fontFamily: "Archivo Variable, sans-serif" },
       grid: { left: 52, right: 18, top: 34, bottom: 74 },
       xAxis: { type: "time", min: times[0], max: times.at(-1), splitLine: { show: false },
         axisLine: { lineStyle: { color: "#c9ced8" } },
@@ -68,9 +68,11 @@ export function SignalChart({ curve, alert, threshold, moment, cursor }: {
     // Coral solo donde la señal está bajo el límite (o bajo la referencia si no hay regla).
     const bound = threshold === null ? null : limit;
     const deficit = seen.map((v, i) => (bound && v !== null && bound[i] !== null && v <= bound[i]! ? v : null));
+    const at = cursor !== null ? now : moment ? instant(moment.dia, seconds(moment.hora)) : null;
+    const few = curve.observado.filter((v) => v !== null).length < 60;
+    const place = at === null ? 0.5 : (at - times[0]) / (times.at(-1)! - times[0]);
     const gaps = cursor === null ? holes(curve, times) : [];
     const fired = (alert?.avisos ?? []).map((a) => instant(curve.dias[0], seconds(a.aviso))).filter((t) => t <= now);
-    const at = cursor !== null ? now : moment ? instant(moment.dia, seconds(moment.hora)) : null;
     const value = at === null ? null : curve.observado[times.indexOf(at)] ?? null;
     chart.current!.setOption({ series: [
       line("referencia", curve.referencia, { color: GREY, width: 1.6, type: [6, 5] }, {
@@ -78,14 +80,15 @@ export function SignalChart({ curve, alert, threshold, moment, cursor }: {
           label: { color: "#5b6475", fontSize: 11, position: "insideTop" },
           data: gaps.map(([a, b]) => [{ xAxis: a, name: (b - a) / (times.at(-1)! - times[0]) > 0.07 ? "Sin datos" : "" }, { xAxis: b }]) } }),
       line("limite", limit, { color: CORAL, width: 1, type: [2, 4] }),
-      line("observado", seen, { color: INK, width: 2 }),
+      // Con muy pocas lecturas no hay línea que trazar: se marcan los puntos.
+      line("observado", seen, { color: INK, width: 2 }, { showSymbol: few, symbol: "circle", symbolSize: 8, itemStyle: { color: INK } }),
       line("deficit", deficit, { color: CORAL, width: 3 }, {
         markLine: { silent: true, symbol: "none", lineStyle: { color: CORAL, type: "solid", width: 1.5 },
           label: { position: "end", color: CORAL, fontWeight: 700, formatter: (p: { value: number }) => `Aviso ${clock(p.value)}` },
           data: fired.slice(0, 1).map((t) => ({ xAxis: t })) } }),
       { id: "momento", type: "scatter", silent: true, symbolSize: 13, z: 10, data: at !== null && value !== null ? [[at, value]] : [],
         itemStyle: { color: INK, borderColor: "#fff", borderWidth: 3, shadowBlur: 6, shadowColor: "rgba(29,36,51,.35)" },
-        label: { show: true, position: "bottom", distance: 8, color: INK, fontWeight: 700, backgroundColor: "rgba(255,255,255,.88)", padding: [3, 5],
+        label: { show: true, position: place < 0.1 ? "right" : place > 0.9 ? "left" : "bottom", distance: 8, color: INK, fontWeight: 700, backgroundColor: "rgba(255,255,255,.88)", padding: [3, 5],
           formatter: () => `${clock(at!)} · ${number(value)}` } },
     ] });
   }, [curve, alert, threshold, moment, cursor]);

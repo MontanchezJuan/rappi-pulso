@@ -185,3 +185,12 @@ def test_sunday_alerts_vanish_against_last_sunday(s):
     assert (days["08"]["avisos"], days["08"]["avisos_semana_anterior"]) == (3, 0)
     assert (days["10"]["avisos"], days["10"]["avisos_semana_anterior"]) == (1, 1)
     assert days["04"]["avisos_semana_anterior"] is None
+
+
+def test_second_drop_on_sunday(s):
+    w = Window("2026-02-08", "18:00", "19:00")
+    low = metrics.extreme(s, w)
+    assert (low["valor"], low["hora"], low["variacion_pct"]) == (2277694, "18:36:20", -56.31)
+    # También resalta frente al domingo anterior, así que no es solo el efecto del día.
+    sunday = {d["dia"]: d for d in metrics.simulate(s, w, 20, 60)["por_dia"]}["2026-02-08"]
+    assert sunday["avisos_semana_anterior"] >= 1

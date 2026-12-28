@@ -1,5 +1,6 @@
 :root { --ink: #1d2433; --muted: #5b6475; --line: #e3e6ec; --paper: #f4f5f8; --coral: #e8391a; --coral-soft: #fdece8; --brand: #ff441f; }
 * { box-sizing: border-box; }
+html, body { overflow-x: clip; }
 html { scroll-padding-top: 12px; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 "Archivo Variable", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
 h1, h2, p, dl, dd { margin: 0; }
@@ -65,7 +66,7 @@ fieldset button { padding: 4px 10px; }
 .days button { padding: 6px 0; display: grid; justify-items: center; font-size: 12px; line-height: 1.35; } .days b { font-size: 17px; }
 .days .rang:not([aria-pressed="true"]) { background: var(--coral-soft); border-color: #f5c3b7; } .days .rang b { color: var(--coral); } .days .rang[aria-pressed="true"] b { color: #ff9a85; }
 
-.map-scroll, .table-scroll { overflow-x: auto; }
+.map-scroll, .table-scroll { overflow-x: auto; max-width: 100%; contain: inline-size; }
 .map { display: grid; grid-template-columns: 62px repeat(24, minmax(18px, 1fr)); gap: 3px; min-width: 560px; padding: 3px; }
 .map-row { display: contents; } .tick { font-size: 12px; color: var(--muted); }
 .map-day { border: 0; padding: 0 6px; text-align: left; font-size: 13px; background: none; border-radius: 5px; }
